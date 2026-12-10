@@ -1,235 +1,92 @@
-<div align="center">
-  <h1><img alt="GOAD (Game Of Active Directory)" src="./docs/img/logo_GOAD.png"></h1>
-  <br>
-</div>
+# GOAD on VMware ESXi: Patched Fork, Guide and Error Runbook (2026)
 
-## Description
-GOAD is a pentest active directory LAB project.
-The purpose of this lab is to give pentesters a vulnerable Active directory environment ready to use to practice usual attack techniques.
+A patched build of **GOAD (Game of Active Directory)** that deploys the `GOAD` lab on a standalone **VMware ESXi 7.0 U3** host with Vagrant and Ansible. It fixes the LAPS-schema, SQL Server and adapter problems hit in real deployments. A step-by-step guide and an error runbook are included.
 
-> **Warning**
-> This lab is extremely vulnerable, do not reuse recipe to build your environment and do not deploy this environment on internet without isolation (this is a recommendation, use it as your own risk).<br>
-> This repository was build for pentest practice.
+> ⚠️ **GOAD is a deliberately vulnerable Active Directory lab.** Deploy it only on an isolated lab network, never alongside production systems. See the [Disclaimer](#disclaimer).
 
-## Licenses
-This lab use free windows VM only (180 days). After that delay enter a license on each server or rebuild all the lab (may be it's time for an update ;))
+---
 
-## Available labs
+## What's in this repository
 
-- [GOAD](./ad/GOAD/README.md) : 5 vms, 2 forests, 3 domains (full goad lab)
-<div align="center">
-<img alt="GOAD" width="800" src="./docs/img/GOAD_schema.png">
-</div>
+| Path | Purpose |
+|------|---------|
+| *(repo root)* | GOAD source, based on [`viris/GOAD`](https://github.com/viris/GOAD) @ `20f1356` (2024-05-08), with the patches below |
+| `docs/DEPLOYMENT_GUIDE.md` | **Start here:** the 17-step ESXi deployment |
+| `docs/ERROR_RUNBOOK.md` | Provisioning failures by stage: symptom, cause, fix, how to verify |
+| `docs/ARCHIVE_AND_RELEASES.md` | How release downloads are published and verified |
+| `docs/UPSTREAM_README.md` | The original GOAD README |
+| `docs/pdf/` | PDF editions of the guide and runbook *(add after sanitising)* |
+| `tools/verify-archive.ps1` / `.sh` | Verify a download against `checksums/SHA256SUMS.txt` |
+| `tools/scan-secrets.ps1` | Pre-publish scan for credentials and identifying details |
 
-- [GOAD-Light](./ad/GOAD-Light/README.md) : 3 vms, 1 forest, 2 domains (smaller goad lab for those with a smaller pc)
-<div align="center">
-<img alt="GOAD Light" width="600" src="./docs/img/GOAD-Light_schema.png">
-</div>
+---
 
-- [SCCM](./ad/SCCM/README.md) : 4 vms, 1 forest, 1 domain, with microsoft configuration manager installed
-<div align="center">
-<img alt="SCCM" width="600" src="./docs/img/SCCMLAB_overview.png">
-</div>
+## Quickstart
 
-- [NHA](./ad/NHA/README.md) : A challenge with 5 vms and 2 domains. no schema provided, you will have to find out how break it.
-
-## Requirements
-
-- Used space
-  - The lab takes about 77GB (but you have to get the space for the vms vagrant images windows server 2016 (22GB) / windows server 2019 (14GB) / ubuntu 18.04 (502M))
-  - The total space needed for the lab is ~115 GB (and more if you take snapshots)
-
-- Linux operating system
-  - The lab intend to be installed from a **Linux host** and was tested only on this.
-  - Some people have successfully installed the lab from a windows OS, to do that they create the VMs with vagrant and have done the ansible provisioning part from a linux machine.
-  - In this case the linux machine used to do the provisioning must be setup with one adapter on NAT and one adapter on the same virtual private network as the lab.
-
-
-### tldr; quick install
-
-- You are on linux, you already got virtualbox, vagrant and docker installed on your host and you know what you are doing, just run :
 ```bash
-./goad.sh -t check -l GOAD -p virtualbox -m docker
-./goad.sh -t install -l GOAD -p virtualbox  -m docker
-```
-- Now you can grab a coffee :coffee: it will take time :)
-
-## Installation
-
-- Installation depend of the provider you use, please follow the appropriate guide :
-  - [Install with Virtualbox](./docs/install_with_virtualbox.md)
-  - [Install with VmWare](./docs/install_with_vmware.md)
-  - [Install with Proxmox](./docs/install_with_proxmox.md)
-  - [Install with Azure](./docs/install_with_azure.md)
-
-- Installation is in three parts :
-  1. Templating : this will create the template to use (needed only for proxmox) 
-  2. Providing : this will instantiate the virtual machines depending on your provider
-  3. Provisioning : it is always made with ansible, it will install all the stuff to create the lab
-
-### Check before install
-
-- For linux users check dependencies installation before install :
-
-```
-./goad.sh -t check -l <LAB> -p <PROVIDER> -m <ANSIBLE_RUN_METHOD>
+cd ~/Desktop
+git clone https://github.com/<YOUR-GITHUB-USER>/<REPO-NAME>.git GOAD
+cd GOAD
+# put your ESXi host/user/password in the .env file (never commit it, see Step 7)
+nano ad/GOAD/providers/vmware_esxi/.env
+./goad.sh -t check   -l GOAD -p vmware_esxi -m local        # pre-flight
+cd ad/GOAD/providers/vmware_esxi && vagrant up && cd -      # create VMs
+# ...rebuild adapters, align IPs, install SQL Express on SRV02/SRV03 (guide Steps 11-13)...
+./goad.sh -t check   -l GOAD -p vmware_esxi -m local -a     # Ansible-only check
+./goad.sh -t install -l GOAD -p vmware_esxi -m local -a     # provision
 ```
 
-- LAB: lab must be one of the following (folder in ad/)
-   - GOAD
-   - GOAD-Light
+Full walkthrough: [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md). If a task fails, **don't restart the whole install**: use [docs/ERROR_RUNBOOK.md](docs/ERROR_RUNBOOK.md) and re-run only the failed playbook.
 
-- PROVIDER : provider must be one of the following:
-   - virtualbox
-   - vmware
-   - azure
-   - proxmox
+---
 
-- ANSIBLE_RUN_METHOD : ansible method to use :
-   - local : to use local ansible install
-   - docker : to use docker ansible install
+## Changes from upstream
 
-- **Please install all the needed tools before run the install process**
-- There is no automatic installer for the dependencies tools (virtualbox, vagrant, python, ansible,... ) you will have to install them by yourself depending on your package manager an linux system.
+Only the **`GOAD` lab on the `vmware_esxi` provider** was customised. GOAD-Light, NHA and SCCM are unchanged. Run `git diff 20f1356` to see every change.
 
-### Install
+| # | File | Change | Why |
+|---|------|--------|-----|
+| 1 | `ansible/roles/laps/dc/tasks/install.yml` | The `win_ad_object` Computer-class task is replaced by one idempotent `win_shell` task. It runs on the DC being provisioned (no `delegate_to`), as `SYSTEM`, with retry delay 120 s → 30 s | Each forest has its own schema; delegating to dc01 failed on dc03 with "The parameter is incorrect" |
+| 2 | `ansible/roles/laps/dc/library/win_ad_object.ps1` | `mayContain` add uses `.ToString()` and no longer passes `@common_params` | Same LAPS schema failure |
+| 3 | `ansible/roles/mssql/defaults/main.yml` | `download_url_2019` changed from the retired `SQL2019-SSEI-Expr.exe` (404) to the full `SQLEXPR_x64_ENU.exe` | Upstream link is dead |
+| 4 | `ansible/roles/mssql/tasks/main.yml` | Installer saved as `sqlexpr_installer.exe`. "Install the database" now extracts the media, then runs `setup.exe` with the role's `sql_conf.ini` (`/MEDIAPATH` removed) | The bootstrapper rejected the config file or hung. ⚠️ Not proven on a fresh reprovision |
+| 5 | `ansible/servers.yml` | **Removed** the plays for SQL Server Management Studio, SQL Server Reporting and WebDAV | SSMS install failed over WinRM. **The lab therefore has no SSMS, SSRS or WebDAV compared with upstream** |
+| 6 | `ansible/roles/common/tasks/main.yml` | PowerShellGet upgrade hardened (TLS 1.2, NuGet ≥ 2.8.5.201, trusted PSGallery, cleanup of a partial 2.2.6 install). RDP firewall rule now uses the built-in "Remote Desktop - User Mode (TCP-In)" via the `Firewall` DSC resource, with retries | Module install and DSC failures |
+| 7 | `ansible/roles/{domain_controller,child_domain}/tasks/main.yml`, `ansible/roles/settings/disable_nat_adapter/tasks/main.yml` | Turns off DNS registration on the NAT adapter, using the hard-coded name `"Ethernet0 2"` regardless of `two_adapters`. `disable_nat_adapter` **no longer disables** the NAT adapter; it only stops its DNS registration | ESXi adapter naming after rebuilding the adapters |
+| 8 | `scripts/provisionning.sh` | `MAX_RETRY` 3 → 1000. The wait after creating the child domain is 5 min → 1 min | Long, flaky runs |
+| 9 | `ad/GOAD/providers/vmware_esxi/Vagrantfile` | Rewritten: per-VM CPU/RAM (DC01 6 vCPU, others 2, all 10 GB), reference IPs `172.18.10.x`, ESXi VM names `<name>.tl-m`, SRV02 box 2021.05.15. The ELK option and the ESXi network/datastore settings are dropped. Credentials come from `.env` | Reference ESXi deployment |
+| 10 | `ad/GOAD/providers/vmware_esxi/inventory` | Reference IPs `172.18.10.x`, `nat_adapter="Ethernet0 2"`, WinRM `basic` on 5985, ELK removed | Matches the Vagrantfile |
 
-- Launch all the install (vagrant or terraform) vms creation followed by ansible provisioning :
+> The `172.18.10.x` addresses are the reference lab's. **Change them to your own network** in both the Vagrantfile and the inventory (guide Step 12).
 
-```
-./goad.sh -t install -l <LAB> -p <PROVIDER> -m <ANSIBLE_RUN_METHOD>
-```
+### Reference lab
 
-- The goad install will run all the ansible playbook one by one with a failover to restart the ansible playbook if something goes wrong (sometimes vms or playbook hit timeout so this will restart the playbook automatically)
+| VM | Domain / role | Box | vCPU | RAM |
+|----|---------------|-----|------|-----|
+| GOAD-DC01 | DC, sevenkingdoms.local | StefanScherer/windows_2019 2021.05.15 | 6 | 10 GB |
+| GOAD-DC02 | DC, north.sevenkingdoms.local | StefanScherer/windows_2019 2021.05.15 | 2 | 10 GB |
+| GOAD-DC03 | DC, essos.local | StefanScherer/windows_2016 2017.12.14 | 2 | 10 GB |
+| GOAD-SRV02 | Member (north) + SQL Server Express | StefanScherer/windows_2019 2021.05.15 | 2 | 10 GB |
+| GOAD-SRV03 | Member (essos) + SQL Server Express | StefanScherer/windows_2016 2019.02.14 | 2 | 10 GB |
 
-### goad.sh options
+Tested with ESXi 7.0 U3, Ubuntu Desktop 26.04.1 as the management VM, Vagrant 2.4.9, Python 3.14.4, ansible-core 2.21.6 and OVF Tool 9.1.1. The Ansible stage took about 36 minutes.
 
-- `-a` : ansible only is played during install task (no vagrant or terraform). This is useful if you install and run vagrant on windows and then launch the provisioning from a different computer (example : a kali linux connected to goad network)
-- `-r <ansible_file.yml>` : run only one ansible task (useful to run elk.yml or run only one playbook)
-- `-e` : enable elk in vagrant (example to install elk and play the elk playbook once you finish goad install run : `./goad.sh -t install -l GOAD -p virtualbox -m local -e -r elk.yml`)
+---
 
-## Provisioning
+## Credits and licence
 
-- The provisioning is always done with ansible, more detail on the ansible provisioning here : [Ansible provisioning](./docs/provisioning.md)
+- **GOAD** is created by [Orange Cyberdefense](https://github.com/Orange-Cyberdefense/GOAD). This repository is based on the [`viris/GOAD`](https://github.com/viris/GOAD) fork. All credit for the lab design goes to the original authors.
+- GOAD is licensed under the **GNU GPL v3** (see [`LICENSE`](LICENSE)). These modifications are distributed under the same licence.
 
-## WriteUp
+## Support
 
-- All the writeups of the Game Of Active Directory lab are available on this blog : [mayfly blog](https://mayfly277.github.io/categories/ad/)
+`[TBD - contact method you want public: GitHub Issues recommended]`
 
-## Troubleshoot
+## Disclaimer
 
-- see [troubleshoot](./docs/troubleshoot.md)
+GOAD is intentionally insecure and is for **education and authorised security research only**.
 
-## Road Map
-- [X] Password reuse between computer (PTH)
-- [X] Spray User = Password
-- [X] Password in description
-- [X] SMB share anonymous
-- [X] SMB not signed
-- [X] Responder
-- [X] Zerologon
-- [X] Windows defender
-- [X] ASREPRoast
-- [X] Kerberoasting
-- [X] AD Acl abuse 
-- [X] Unconstraint delegation
-- [X] Ntlm relay
-- [X] Constrained delegation
-- [X] Install MSSQL
-- [X] MSSQL trusted link
-- [X] MSSQL impersonate
-- [X] Install IIS
-- [X] Upload asp app
-- [X] Multiples forest
-- [X] Anonymous RPC user listing
-- [X] Child parent domain
-- [X] Generate certificate and enable ldaps
-- [X] ADCS - ESC 1/2/3/4/6/8
-- [X] Certifry
-- [X] Samaccountname/nopac
-- [X] Petitpotam unauthent
-- [X] Printerbug
-- [X] Drop the mic
-- [X] Shadow credentials
-- [X] Mitm6
-- [X] Add LAPS
-- [X] GPO abuse
-- [X] Add Webdav
-- [X] Add RDP bot
-- [X] Add full proxmox integration
-- [X] Add Gmsa (receipe created)
-- [X] Add azure support
-- [X] Refactoring lab and providers
-- [X] Protected Users
-- [X] Account is sensitive
-- [X] Add PPL
-- [X] Add Gmsa
-- [X] Groups inside groups
-- [X] Shares with secrets (all, sysvol)
-- [ ] ADCS add vulns
-- [ ] Add Applocker
-- [ ] Add optional EDR install on goad
-- [ ] Add attackbox + guacamole and openvpn creation
-
-## Road Map for other labs (because these are too heavy for being embedded in goad)
-- [X] Wsus (see SCCM lab)
-- [X] Sccm (see SCCM lab)
-- [ ] Exchange
-
-## Lab organization
-
-- The lab configuration is located on the ad/ folder
-- Each Ad folder correspond to a lab and contains the following files :
-
-```
-ad/
-  labname/            # The lab name must be the same as the variable : domain_name from the data/inventory
-    data/
-      config.json     # The json file containing all the variables and configuration of the lab
-      inventory       # The global lab inventory (provider independent) (this should no contains variables)
-    files/            # This folder contains files you want to copy on your vms
-    scripts/          # This folder contains ps1 scripts you want to play on your vm (Must be added in the "scripts" entries of your vms)
-    providers/        # Your lab available provider
-      vmware/
-        inventory     # specific vmware inventory
-        Vagrantfile   # specific vmware vagrantfile
-      virtualbox/
-        inventory     # specific virtualbox inventory
-        Vagrantfile   # specific virtualbox vagrantfile
-      proxmox/
-        terraform/    # specific proxmox terraform recipe
-        inventory     # specific proxmox inventory
-      azure/
-        terraform/    # specific azure terraform recipe
-        inventory     # specific azure inventory
-```
-
-
-## Special Thanks to
-
-- Julien Arrault (Azure recipes)
-- Thomas Rollain (tests & some vulns writing)
-- Quentin Galliou (tests)
-
-## Socials
-
-<a target="_blank" rel="noopener noreferrer" href="https://twitter.com/intent/follow?screen_name=M4yFly" title="Follow"><img src="https://img.shields.io/twitter/follow/M4yFly?label=@M4yFly&style=social" width="100"  height="30" alt="Twitter Mayfly"></a>
-<a target="_blank" rel="noopener noreferrer" href="https://discord.gg/NYy7rsMf3u" title="Join us on Discord"><img src="./docs/img/discord.png" width="100" height="30" alt="Join us on Discord"></a>
-
-## Links
-- https://unicornsec.com/home/siem-home-lab-series-part-1
-- https://github.com/jckhmr/adlab
-- https://www.jonathanmedd.net/2019/09/ansible-windows-and-powershell-the-basics-introduction.html
-- https://www.secframe.com/badblood/
-- https://josehelps.com/blog/2019-08-06_building-a-windows-2016-dc/
-- https://medium.com/@vartaisecurity/lab-building-guide-virtual-active-directory-5f0d0c8eb907
-- https://www.ansible.com/blog/an-introduction-to-windows-security-with-ansible
-- https://github.com/rgl/windows-domain-controller-vagrant
-- https://www.sconstantinou.com/powershell-active-directory-delegation-part-1/
-- https://www.shellandco.net/playing-acl-active-directory-objects/
-- https://github.com/clong/DetectionLab
-- https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/abusing-active-directory-acls-aces
-- ...
-
-## Note
-- This repo is based on the work of [jckhmr](https://github.com/jckhmr/adlab) and [kkolk](https://github.com/kkolk/mssql)
+- Deploy it only on isolated networks you own or are authorised to use.
+- Lab credentials (such as the default `vagrant`/`vagrant` WinRM account and the passwords in `ad/*/data/config.json`) are public lab-only values. **Never reuse them for real systems, including your ESXi host.**
+- Use the techniques you practise here only on systems you're explicitly authorised to test.
+- No warranty is provided.

@@ -20,3 +20,37 @@ ad/EDRLAB
 ad/MINILAB
 #ansible/roles/edr
 #ansible/edr.yml
+
+# ---- goad-custom-lab additions ----
+# Local review / release staging (release files go to GitHub Releases)
+incoming/
+release/
+# Editor / backup leftovers from manual role edits
+*.bak
+*.bak2
+*.orig
+*.swp
+ansible/nano
+# Logs and Ansible retry files
+*.log
+*.retry
+# Secrets / keys (note: the tracked providers/*/.env files are placeholders;
+# keep real values out of git with: git update-index --skip-worktree <path>/.env)
+*.key
+*.pfx
+*.p12
+*.kdbx
+id_rsa*
+id_ed25519*
+*.tfvars
+# VM images / office docs
+*.iso
+*.vmdk
+*.ova
+*.box
+*.docx
+*.burp
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

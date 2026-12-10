@@ -1,0 +1,2 @@
+# [TBD] Generate from the final release assets - see docs/ARCHIVE_AND_RELEASES.md
+# Format: <sha256-lowercase>  <filename>

@@ -1,3 +1,2 @@
-- name: "disable interface {{nat_adapter}}"
-  win_shell: netsh interface set interface "{{nat_adapter}}" disable
-  when: two_adapters == "yes"
+- name: "disable the registration of the {{nat_adapter}} interface (NAT address) in DNS"
+  win_shell: Get-NetAdapter -Name "Ethernet0 2" | Set-DnsClient -RegisterThisConnectionsAddress $false

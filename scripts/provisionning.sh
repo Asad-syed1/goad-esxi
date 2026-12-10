@@ -5,7 +5,7 @@ OK=$(tput setaf 2; echo -n "[✓]"; tput sgr0)
 INFO=$(tput setaf 3; echo -n "[-]"; tput sgr0)
 
 RESTART_COUNT=0
-MAX_RETRY=3
+MAX_RETRY=1000
 
 
 echo "[+] Current folder $(pwd)"
@@ -122,7 +122,7 @@ case $LAB in
         # Wait after the child domain creation before adding servers
         run_ansible ad-child_domain.yml
         echo "$INFO Waiting 5 minutes for the child domain to be ready"
-        sleep 5m
+        sleep 1m
         run_ansible ad-members.yml
         run_ansible ad-trusts.yml
         run_ansible ad-data.yml

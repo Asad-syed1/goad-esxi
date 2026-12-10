@@ -49,13 +49,13 @@
 
 - name: check downloaded file exists
   win_stat:
-    path: c:\setup\mssql\sql_installer.exe
+    path: c:\setup\mssql\sqlexpr_installer.exe
   register: installer_file
 
 - name: get the installer
   win_get_url:
       url: "{{download_url}}"
-      dest: 'c:\setup\mssql\sql_installer.exe'
+      dest: 'c:\setup\mssql\sqlexpr_installer.exe'
   when: not installer_file.stat.exists
 
 - name: Add service account to Log on as a service
@@ -87,7 +87,12 @@
 
 # Install the database with a domain admin user
 - name: Install the database
-  win_command: c:\setup\mssql\sql_installer.exe /configurationfile=c:\setup\mssql\sql_conf.ini /IACCEPTSQLSERVERLICENSETERMS /MEDIAPATH=c:\setup\mssql\media /QUIET /HIDEPROGRESSBAR
+  win_shell: |
+    if (-not (Test-Path 'c:\setup\mssql\media\setup.exe')) {
+      Start-Process -FilePath 'c:\setup\mssql\sqlexpr_installer.exe' -ArgumentList '/Q','/x:c:\setup\mssql\media' -Wait -NoNewWindow
+    }
+    $p = Start-Process -FilePath 'c:\setup\mssql\media\setup.exe' -ArgumentList '/ConfigurationFile=c:\setup\mssql\sql_conf.ini','/IACCEPTSQLSERVERLICENSETERMS','/QUIET','/HIDEPROGRESSBAR' -Wait -PassThru -NoNewWindow
+    exit $p.ExitCode
   args:
     chdir: c:\setup
   vars:

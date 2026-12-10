@@ -75,18 +75,35 @@
   become_method: runas
   become_user: SYSTEM
 
-- name: Add LAPS attributes to the Computer Attribute
-  win_ad_object:
-    name: Computer
-    may_contain:
-    - ms-Mcs-AdmPwd
-    - ms-Mcs-AdmPwdExpirationTime
-    context: schema
-    update_schema: True
-  register: add_laps_attribute
-  until: "add_laps_attribute is not failed"
+# Runs on the DC being provisioned (no delegate_to), so each forest
+# (sevenkingdoms / essos) patches its OWN schema. Idempotent.
+# Uses SYSTEM like the attribute-creation tasks above (needs schema rights).
+- name: Add LAPS attributes to Computer class in Schema
+  win_shell: |
+    Import-Module ActiveDirectory
+
+    # Best effort: refresh schema cache (not fatal if it fails)
+    try {
+        $rootDse = [ADSI]"LDAP://RootDSE"
+        $rootDse.Put("schemaUpdateNow", 1)
+        $rootDse.SetInfo()
+    } catch {
+        Write-Output "schemaUpdateNow skipped: $_"
+    }
+
+    $schemaNC = (Get-ADRootDSE).schemaNamingContext
+    $computerClass = "CN=Computer,$schemaNC"
+    $computer = Get-ADObject -Identity $computerClass -Properties mayContain
+
+    foreach ($attr in @("ms-Mcs-AdmPwd", "ms-Mcs-AdmPwdExpirationTime")) {
+        if ($computer.mayContain -notcontains $attr) {
+            Set-ADObject -Identity $computerClass -Add @{mayContain=$attr} -ErrorAction Stop
+        }
+    }
+  register: laps_schema_class
+  until: laps_schema_class is not failed
   retries: 3
-  delay: 120
+  delay: 30
   become: yes
   become_method: runas
   become_user: SYSTEM
@@ -120,11 +137,9 @@
 
 - name: Add LAPS extension to GPO
   win_ad_object:
-    name: '{{ pri_laps_gpo.path }}'
+    name: "{{ pri_laps_gpo.path }}"
     attributes:
-      # [Registry:Admin Tool][AdmPwd:Admin Tool]
-      gPCMachineExtensionNames: "[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F72-3407-48AE-BA88-E8213C6761F1}]\
-        [{D76B9641-3288-4F75-942D-087DE603E3EA}{D02B1F72-3407-48AE-BA88-E8213C6761F1}]"
+      gPCMachineExtensionNames: "[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F72-3407-48AE-BA88-E8213C6761F1}][{D76B9641-3288-4F75-942D-087DE603E3EA}{D02B1F72-3407-48AE-BA88-E8213C6761F1}]"
 
 - name: Configure Password Policy Settings on GPO
   win_gpo_reg:
