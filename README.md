@@ -25,7 +25,7 @@ A patched build of **GOAD (Game of Active Directory)** that deploys the `GOAD` l
 
 ```bash
 cd ~/Desktop
-git clone https://github.com/<YOUR-GITHUB-USER>/<REPO-NAME>.git GOAD
+git clone https://github.com/Asad-syed1/goad-esxi.git GOAD
 cd GOAD
 # put your ESXi host/user/password in the .env file (never commit it, see Step 7)
 nano ad/GOAD/providers/vmware_esxi/.env

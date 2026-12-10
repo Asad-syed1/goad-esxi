@@ -99,7 +99,7 @@ ovftool --version
 
 ```bash
 cd ~/Desktop
-git clone https://github.com/<YOUR-GITHUB-USER>/<REPO-NAME>.git GOAD
+git clone https://github.com/Asad-syed1/goad-esxi.git GOAD
 ```
 
 This patched version already includes the LAPS, SQL Server and adapter fixes described in the [README](../README.md#changes-from-upstream).
